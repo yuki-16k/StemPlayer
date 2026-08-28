@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Web Stem Player</title>
+  <!-- Google API & GIS Client ライブラリ -->
+  <script src="https://apis.google.com/js/api.js" async defer></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: #121212;
+      color: #e0e0e0;
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 30px 20px;
+    }
+    h1 { font-size: 24px; margin-bottom: 20px; color: #ffffff; }
+    .panel {
+      background: #1e1e1e;
+      padding: 20px;
+      border-radius: 8px;
+      margin-bottom: 20px;
+      border: 1px solid #2a2a2a;
+    }
+    .controls-panel {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+    .source-selector {
+      display: flex;
+      gap: 10px;
+      width: 100%;
+      margin-bottom: 10px;
+    }
+    .drive-input-group {
+      display: flex;
+      gap: 10px;
+      width: 100%;
+    }
+    .drive-input-group input[type="text"] {
+      flex: 1;
+      padding: 8px 12px;
+      border-radius: 4px;
+      border: 1px solid #444;
+      background: #2a2a2a;
+      color: #fff;
+      font-size: 14px;
+    }
+    button {
+      background-color: #3700b3;
+      color: white;
+      border: none;
+      padding: 10px 16px;
+      font-size: 14px;
+      font-weight: bold;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: background-color 0.2s;
+    }
+    button:hover:not(:disabled) { background-color: #6200ee; }
+    button:disabled {
+      background-color: #333333;
+      color: #777777;
+      cursor: not-allowed;
+    }
+    .btn-secondary {
+      background-color: #2c2c2c;
+      border: 1px solid #444;
+    }
+    .btn-secondary:hover:not(:disabled) { background-color: #3d3d3d; }
+    .btn-secondary.active {
+      background-color: #03dac6;
+      color: #000;
+      border-color: #03dac6;
+    }
+    .seekbar-panel { display: flex; flex-direction: column; gap: 8px; }
+    .time-display {
+      display: flex;
+      justify-content: space-between;
+      font-family: monospace;
+      font-size: 14px;
+      color: #bb86fc;
+    }
+    .global-seekbar {
+      width: 100%; height: 8px; background: #444;
+      border-radius: 4px; outline: none; cursor: pointer; accent-color: #03dac6;
+    }
+    #tracksContainer { display: flex; flex-direction: column; gap: 10px; }
+    .track {
+      display: grid;
+      grid-template-columns: 200px 1fr;
+      align-items: center;
+      gap: 20px;
+      background: #1e1e1e;
+      padding: 12px 16px;
+      border-radius: 6px;
+      border: 1px solid #2a2a2a;
+    }
+    .track-name {
+      white-space: nowrap; overflow: hidden;
+      text-overflow: ellipsis; font-size: 14px; color: #cccccc; font-weight: 500;
+    }
+    .track input[type="range"] {
+      width: 100%; height: 6px; background: #444;
+      border-radius: 3px; outline: none; cursor: pointer; accent-color: #bb86fc;
+    }
+    #statusMessage {
+      font-size: 13px; color: #03dac6; margin-top: 5px; width: 100%;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Web Stem Player</h1>
+
+  <div class="panel controls-panel">
+    <!-- 読み込み元の切り替えボタン -->
+    <div class="source-selector">
+      <button id="modeLocalBtn" class="btn-secondary active">ローカルファイル</button>
+      <button id="modeDriveBtn" class="btn-secondary">Google Drive フォルダ</button>
+    </div>
+
+    <!-- ローカルファイル選択 UI -->
+    <div id="localSection" style="display: flex; gap: 10px; align-items: center;">
+      <input type="file" id="audioFiles" multiple accept="audio/*">
+    </div>
+
+    <!-- Google Drive フォルダ設定 UI -->
+    <div id="driveSection" class="drive-input-group" style="display: none;">
+      <input type="text" id="driveUrlInput" placeholder="Google Drive フォルダのURLを貼り付け">
+      <button id="fetchDriveBtn">ログインして読み込み</button>
+    </div>
+
+    <div style="margin-top: 10px; display: flex; gap: 10px; width: 100%;">
+      <button id="playBtn" disabled>再生</button>
+      <button id="stopBtn" disabled>停止</button>
+    </div>
+    
+    <div id="statusMessage"></div>
+  </div>
+
+  <!-- 全体共通シークバー -->
+  <div class="panel seekbar-panel">
+    <div class="time-display">
+      <span id="currentTimeDisplay">00:00</span>
+      <span id="durationDisplay">00:00</span>
+    </div>
+    <input type="range" id="globalSeekbar" class="global-seekbar" min="0" max="100" value="0" step="0.1" disabled>
+  </div>
+
+  <div id="tracksContainer"></div>
+
+  <script>
+    // --- Google Cloud Console の認証情報 ---
+    const API_KEY = 'AIzaSyA_R0AX3d75OWDnFSwXb5LhFHVYK3ZmBrg';
+    const CLIENT_ID = '587928379965-ob28mgfsrai1ks3fq8oqtpsjn2bpdjq5.apps.googleusercontent.com';
+    const SCOPES = 'https://www.googleapis.com/auth/drive.readonly';
+
+    let tokenClient;
+    let accessToken = null;
+
+    // --- Web Audio API 関連変数 ---
+    let audioCtx;
+    const tracks = [];
+    let isPlaying = false;
+    let maxDuration = 0;
+    let startOffset = 0;
+    let startTime = 0;
+    let animationFrameId;
+
+    const modeLocalBtn = document.getElementById('modeLocalBtn');
+    const modeDriveBtn = document.getElementById('modeDriveBtn');
+    const localSection = document.getElementById('localSection');
+    const driveSection = document.getElementById('driveSection');
+    const driveUrlInput = document.getElementById('driveUrlInput');
+    const fetchDriveBtn = document.getElementById('fetchDriveBtn');
+    const statusMessage = document.getElementById('statusMessage');
+
+    const fileInput = document.getElementById('audioFiles');
+    const playBtn = document.getElementById('playBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const container = document.getElementById('tracksContainer');
+    const globalSeekbar = document.getElementById('globalSeekbar');
+    const currentTimeDisplay = document.getElementById('currentTimeDisplay');
+    const durationDisplay = document.getElementById('durationDisplay');
+
+    // UI切り替え
+    modeLocalBtn.addEventListener('click', () => {
+      modeLocalBtn.classList.add('active');
+      modeDriveBtn.classList.remove('active');
+      localSection.style.display = 'flex';
+      driveSection.style.display = 'none';
+    });
+
+    modeDriveBtn.addEventListener('click', () => {
+      modeDriveBtn.classList.add('active');
+      modeLocalBtn.classList.remove('active');
+      localSection.style.display = 'none';
+      driveSection.style.display = 'flex';
+      initGoogleDriveAuth();
+    });
+
+    // Google API の初期化
+    function initGoogleDriveAuth() {
+      if (window.google && !tokenClient) {
+        tokenClient = google.accounts.oauth2.initTokenClient({
+          client_id: CLIENT_ID,
+          scope: SCOPES,
+          callback: async (response) => {
+            if (response.error) {
+              statusMessage.textContent = '認証エラーが発生しました。';
+              return;
+            }
+            accessToken = response.access_token;
+            statusMessage.textContent = '認証成功。フォルダ内を読み込んでいます...';
+            await loadFilesFromDrive();
+          },
+        });
+      }
+    }
+
+    // Google Drive URLから Folder ID を抽出
+    function extractFolderId(url) {
+      const match = url.match(/folders\/([a-zA-Z0-9_-]+)/);
+      return match ? match[1] : null;
+    }
+
+    // Google Driveからの取得実行ボタン
+    fetchDriveBtn.addEventListener('click', () => {
+      const folderId = extractFolderId(driveUrlInput.value);
+      if (!folderId) {
+        alert('有効な Google Drive フォルダURLを入力してください。');
+        return;
+      }
+
+      if (!accessToken) {
+        // OAuth ログインポップアップを表示
+        tokenClient.requestAccessToken({ prompt: 'consent' });
+      } else {
+        loadFilesFromDrive();
+      }
+    });
+
+    // Drive内の音声ファイルを一覧取得して読み込む
+    async function loadFilesFromDrive() {
+      const folderId = extractFolderId(driveUrlInput.value);
+      if (!folderId) return;
+
+      try {
+        statusMessage.textContent = 'ファイル一覧を取得中...';
+        // フォルダ内の音声ファイルをAPIで検索
+        const query = `'${folderId}' in parents and mimeType contains 'audio/' and trashed = false`;
+        const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(query)}&key=${API_KEY}`, {
+          headers: { 'Authorization': `Bearer ${accessToken}` }
+        });
+        const data = await res.json();
+
+        if (!data.files || data.files.length === 0) {
+          statusMessage.textContent = 'フォルダ内に音声ファイルが見つかりませんでした。';
+          return;
+        }
+
+        resetPlayer();
+        statusMessage.textContent = `${data.files.length} 件のファイルを処理中...`;
+
+        // 各音声データのフェッチとデコード
+        for (const file of data.files) {
+          statusMessage.textContent = `ダウンロード中: ${file.name}`;
+          const fileRes = await fetch(`https://www.googleapis.com/drive/v3/files/${file.id}?alt=media&key=${API_KEY}`, {
+            headers: { 'Authorization': `Bearer ${accessToken}` }
+          });
+          const arrayBuffer = await fileRes.arrayBuffer();
+          await addAudioTrack(file.name, arrayBuffer);
+        }
+
+        setupUI();
+        statusMessage.textContent = '読み込み完了！';
+      } catch (err) {
+        console.error(err);
+        statusMessage.textContent = 'エラー: ファイルの読み込みに失敗しました。';
+      }
+    }
+
+    // ローカルファイル選択処理
+    fileInput.addEventListener('change', async (e) => {
+      resetPlayer();
+      const files = Array.from(e.target.files);
+      if (files.length === 0) return;
+
+      statusMessage.textContent = 'ファイルを処理中...';
+      for (const file of files) {
+        const arrayBuffer = await file.arrayBuffer();
+        await addAudioTrack(file.name, arrayBuffer);
+      }
+
+      setupUI();
+      statusMessage.textContent = '読み込み完了！';
+    });
+
+    // オーディオトラックの追加処理共通化
+    async function addAudioTrack(fileName, arrayBuffer) {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+
+      const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+      if (audioBuffer.duration > maxDuration) {
+        maxDuration = audioBuffer.duration;
+      }
+
+      const gainNode = audioCtx.createGain();
+      gainNode.connect(audioCtx.destination);
+
+      const index = tracks.length;
+      tracks.push({
+        name: fileName,
+        buffer: audioBuffer,
+        gainNode: gainNode,
+        sourceNode: null
+      });
+
+      const trackEl = document.createElement('div');
+      trackEl.className = 'track';
+      trackEl.innerHTML = `
+        <span class="track-name" title="${fileName}">${fileName}</span>
+        <input type="range" min="0" max="1" step="0.01" value="1" data-index="${index}">
+      `;
+      container.appendChild(trackEl);
+    }
+
+    // プレイヤーリセット
+    function resetPlayer() {
+      stopPlayback();
+      container.innerHTML = '';
+      tracks.length = 0;
+      maxDuration = 0;
+      startOffset = 0;
+    }
+
+    // トラック追加後のUI共通設定
+    function setupUI() {
+      globalSeekbar.max = maxDuration;
+      globalSeekbar.value = 0;
+      globalSeekbar.disabled = false;
+      durationDisplay.textContent = formatTime(maxDuration);
+      currentTimeDisplay.textContent = formatTime(0);
+
+      container.querySelectorAll('input[type="range"]').forEach(slider => {
+        slider.addEventListener('input', (evt) => {
+          const idx = evt.target.dataset.index;
+          const val = parseFloat(evt.target.value);
+          tracks[idx].gainNode.gain.setTargetAtTime(val, audioCtx.currentTime, 0.01);
+        });
+      });
+
+      playBtn.disabled = false;
+      stopBtn.disabled = false;
+    }
+
+    function formatTime(seconds) {
+      if (isNaN(seconds) || seconds < 0) return "00:00";
+      const mins = Math.floor(seconds / 60);
+      const secs = Math.floor(seconds % 60);
+      return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    }
+
+    function updateSeekbar() {
+      if (!isPlaying) return;
+      const elapsed = audioCtx.currentTime - startTime + startOffset;
+      if (elapsed >= maxDuration) {
+        stopPlayback();
+        return;
+      }
+      globalSeekbar.value = elapsed;
+      currentTimeDisplay.textContent = formatTime(elapsed);
+      animationFrameId = requestAnimationFrame(updateSeekbar);
+    }
+
+    function startPlaybackAt(offset) {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+
+      tracks.forEach(track => {
+        if (track.sourceNode) {
+          try { track.sourceNode.stop(); } catch(e){}
+          track.sourceNode.disconnect();
+        }
+      });
+
+      const playStartTime = audioCtx.currentTime + 0.05;
+
+      tracks.forEach(track => {
+        if (offset < track.buffer.duration) {
+          track.sourceNode = audioCtx.createBufferSource();
+          track.sourceNode.buffer = track.buffer;
+          track.sourceNode.connect(track.gainNode);
+          track.sourceNode.start(playStartTime, offset);
+        }
+      });
+
+      startOffset = offset;
+      startTime = playStartTime;
+      isPlaying = true;
+      playBtn.textContent = "一時停止";
+
+      cancelAnimationFrame(animationFrameId);
+      updateSeekbar();
+    }
+
+    function stopPlayback() {
+      tracks.forEach(track => {
+        if (track.sourceNode) {
+          try { track.sourceNode.stop(); } catch(e){}
+          track.sourceNode.disconnect();
+          track.sourceNode = null;
+        }
+      });
+
+      isPlaying = false;
+      playBtn.textContent = "再生";
+      cancelAnimationFrame(animationFrameId);
+    }
+
+    playBtn.addEventListener('click', () => {
+      if (isPlaying) {
+        startOffset = audioCtx.currentTime - startTime + startOffset;
+        stopPlayback();
+      } else {
+        if (startOffset >= maxDuration) startOffset = 0;
+        startPlaybackAt(startOffset);
+      }
+    });
+
+    stopBtn.addEventListener('click', () => {
+      stopPlayback();
+      startOffset = 0;
+      globalSeekbar.value = 0;
+      currentTimeDisplay.textContent = formatTime(0);
+    });
+
+    globalSeekbar.addEventListener('input', (e) => {
+      const seekTo = parseFloat(e.target.value);
+      currentTimeDisplay.textContent = formatTime(seekTo);
+      if (isPlaying) {
+        startPlaybackAt(seekTo);
+      } else {
+        startOffset = seekTo;
+      }
+    });
+  </script>
+</body>
+</html>
