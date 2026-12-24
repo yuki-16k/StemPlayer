@@ -3,157 +3,195 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Web Stem Player</title>
-  <!-- Google API & GIS Client ライブラリ -->
+  <title>StemPlayer</title>
   <script src="https://apis.google.com/js/api.js" async defer></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&display=swap" rel="stylesheet">
   <style>
-    * { box-sizing: border-box; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      background-color: #121212;
-      color: #e0e0e0;
-      max-width: 800px;
-      margin: 0 auto;
-      padding: 30px 20px;
+    :root{
+      --md-primary:#d0bcff; --md-on-primary:#381e72;
+      --md-primary-container:#4f378b; --md-on-primary-container:#eaddff;
+      --md-secondary-container:#4a4458; --md-on-secondary-container:#e8def8;
+      --md-surface:#141218; --md-surface-container:#211f26;
+      --md-surface-container-high:#2b2930; --md-on-surface:#e6e0e9;
+      --md-on-surface-variant:#cac4d0; --md-outline:#938f99;
+      --md-outline-variant:#49454f;
     }
-    h1 { font-size: 24px; margin-bottom: 20px; color: #ffffff; }
-    .panel {
-      background: #1e1e1e;
-      padding: 20px;
-      border-radius: 8px;
-      margin-bottom: 20px;
-      border: 1px solid #2a2a2a;
+    *{box-sizing:border-box}
+    body{
+      font-family:Roboto,"Noto Sans JP",sans-serif;
+      background:var(--md-surface); color:var(--md-on-surface);
+      max-width:820px; margin:0 auto; padding:32px 20px 96px;
     }
-    .controls-panel {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 12px;
-      align-items: center;
+    .material-symbols-rounded{font-family:"Material Symbols Rounded";font-size:24px;line-height:1;vertical-align:middle}
+    header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
+    header .logo{
+      width:56px;height:56px;border-radius:16px;display:grid;place-items:center;
+      background:var(--md-primary-container);color:var(--md-on-primary-container);
     }
-    .source-selector {
-      display: flex;
-      gap: 10px;
-      width: 100%;
-      margin-bottom: 10px;
+    header .logo .material-symbols-rounded{font-size:32px}
+    h1{font-size:28px;font-weight:500;margin:0}
+    header p{margin:4px 0 0;color:var(--md-on-surface-variant);font-size:14px}
+    .card{
+      background:var(--md-surface-container);border-radius:24px;
+      padding:20px;margin-bottom:16px;
     }
-    .drive-input-group {
-      display: flex;
-      gap: 10px;
-      width: 100%;
+    .segmented{
+      display:flex;border:1px solid var(--md-outline);border-radius:999px;
+      overflow:hidden;margin-bottom:20px;
     }
-    .drive-input-group input[type="text"] {
-      flex: 1;
-      padding: 8px 12px;
-      border-radius: 4px;
-      border: 1px solid #444;
-      background: #2a2a2a;
-      color: #fff;
-      font-size: 14px;
+    .segmented button{
+      flex:1;display:flex;align-items:center;justify-content:center;gap:8px;
+      background:transparent;color:var(--md-on-surface);border:none;
+      padding:10px 12px;font-size:14px;font-weight:500;cursor:pointer;
+      transition:background .2s;
     }
-    button {
-      background-color: #3700b3;
-      color: white;
-      border: none;
-      padding: 10px 16px;
-      font-size: 14px;
-      font-weight: bold;
-      border-radius: 4px;
-      cursor: pointer;
-      transition: background-color 0.2s;
+    .segmented button + button{border-left:1px solid var(--md-outline)}
+    .segmented button.active{
+      background:var(--md-secondary-container);color:var(--md-on-secondary-container);
     }
-    button:hover:not(:disabled) { background-color: #6200ee; }
-    button:disabled {
-      background-color: #333333;
-      color: #777777;
-      cursor: not-allowed;
+    .segmented .material-symbols-rounded{font-size:18px}
+    .dropzone{
+      border:2px dashed var(--md-outline-variant);border-radius:16px;
+      padding:28px 16px;text-align:center;cursor:pointer;transition:.2s;
+      color:var(--md-on-surface-variant);
     }
-    .btn-secondary {
-      background-color: #2c2c2c;
-      border: 1px solid #444;
+    .dropzone:hover,.dropzone.dragover{
+      border-color:var(--md-primary);background:rgba(208,188,255,.08);
+      color:var(--md-on-surface);
     }
-    .btn-secondary:hover:not(:disabled) { background-color: #3d3d3d; }
-    .btn-secondary.active {
-      background-color: #03dac6;
-      color: #000;
-      border-color: #03dac6;
+    .dropzone .material-symbols-rounded{font-size:40px;color:var(--md-primary)}
+    .dropzone p{margin:8px 0 0;font-size:14px}
+    .drive-input-group{display:flex;gap:12px}
+    .textfield{
+      flex:1;background:var(--md-surface-container-high);border:none;
+      border-bottom:2px solid var(--md-outline);border-radius:8px 8px 0 0;
+      padding:14px 16px;color:var(--md-on-surface);font-size:14px;outline:none;
     }
-    .seekbar-panel { display: flex; flex-direction: column; gap: 8px; }
-    .time-display {
-      display: flex;
-      justify-content: space-between;
-      font-family: monospace;
-      font-size: 14px;
-      color: #bb86fc;
+    .textfield:focus{border-bottom-color:var(--md-primary)}
+    .btn-filled{
+      display:inline-flex;align-items:center;gap:8px;
+      background:var(--md-primary);color:var(--md-on-primary);border:none;
+      border-radius:999px;padding:12px 24px;font-size:14px;font-weight:500;
+      cursor:pointer;transition:.2s;white-space:nowrap;
     }
-    .global-seekbar {
-      width: 100%; height: 8px; background: #444;
-      border-radius: 4px; outline: none; cursor: pointer; accent-color: #03dac6;
+    .btn-filled:hover:not(:disabled){box-shadow:0 2px 8px rgba(0,0,0,.5)}
+    .btn-filled:disabled{background:rgba(230,224,233,.12);color:rgba(230,224,233,.38);cursor:not-allowed}
+    .btn-tonal{
+      display:inline-flex;align-items:center;gap:8px;
+      background:var(--md-secondary-container);color:var(--md-on-secondary-container);
+      border:none;border-radius:999px;padding:12px 24px;font-size:14px;
+      font-weight:500;cursor:pointer;transition:.2s;
     }
-    #tracksContainer { display: flex; flex-direction: column; gap: 10px; }
-    .track {
-      display: grid;
-      grid-template-columns: 200px 1fr;
-      align-items: center;
-      gap: 20px;
-      background: #1e1e1e;
-      padding: 12px 16px;
-      border-radius: 6px;
-      border: 1px solid #2a2a2a;
+    .btn-tonal:disabled{background:rgba(230,224,233,.12);color:rgba(230,224,233,.38);cursor:not-allowed}
+    #statusMessage{font-size:13px;color:var(--md-primary);margin-top:14px;min-height:1em}
+    .transport{display:flex;align-items:center;gap:16px}
+    .fab{
+      width:64px;height:64px;border-radius:20px;border:none;cursor:pointer;
+      background:var(--md-primary-container);color:var(--md-on-primary-container);
+      display:grid;place-items:center;transition:.2s;flex-shrink:0;
     }
-    .track-name {
-      white-space: nowrap; overflow: hidden;
-      text-overflow: ellipsis; font-size: 14px; color: #cccccc; font-weight: 500;
+    .fab .material-symbols-rounded{font-size:36px}
+    .fab:hover:not(:disabled){box-shadow:0 4px 12px rgba(0,0,0,.5)}
+    .fab:disabled{background:rgba(230,224,233,.12);color:rgba(230,224,233,.38);cursor:not-allowed}
+    .seek-wrap{flex:1}
+    .time-display{
+      display:flex;justify-content:space-between;font-size:13px;
+      color:var(--md-on-surface-variant);font-variant-numeric:tabular-nums;
+      margin-bottom:6px;
     }
-    .track input[type="range"] {
-      width: 100%; height: 6px; background: #444;
-      border-radius: 3px; outline: none; cursor: pointer; accent-color: #bb86fc;
+    input[type="range"]{
+      -webkit-appearance:none;appearance:none;width:100%;height:4px;
+      border-radius:2px;background:var(--md-surface-container-high);
+      outline:none;cursor:pointer;
     }
-    #statusMessage {
-      font-size: 13px; color: #03dac6; margin-top: 5px; width: 100%;
+    input[type="range"]::-webkit-slider-thumb{
+      -webkit-appearance:none;width:20px;height:20px;border-radius:50%;
+      background:var(--md-primary);border:none;cursor:pointer;
+      box-shadow:0 1px 4px rgba(0,0,0,.6);
+    }
+    input[type="range"]::-moz-range-thumb{
+      width:20px;height:20px;border-radius:50%;
+      background:var(--md-primary);border:none;cursor:pointer;
+    }
+    input[type="range"]:disabled{opacity:.38;cursor:not-allowed}
+    #tracksContainer{display:flex;flex-direction:column;gap:12px}
+    .track{
+      display:grid;grid-template-columns:minmax(120px,220px) 1fr 52px;
+      align-items:center;gap:16px;
+      background:var(--md-surface-container);border-radius:16px;padding:16px 20px;
+    }
+    .track-name{
+      display:flex;align-items:center;gap:10px;font-size:14px;font-weight:500;
+      white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    }
+    .track-name .material-symbols-rounded{color:var(--md-primary);font-size:20px;flex-shrink:0}
+    .track-name span{overflow:hidden;text-overflow:ellipsis}
+    .vol-value{
+      font-size:13px;color:var(--md-on-surface-variant);text-align:right;
+      font-variant-numeric:tabular-nums;
+    }
+    .empty{
+      text-align:center;color:var(--md-on-surface-variant);
+      padding:32px 16px;font-size:14px;
+    }
+    @media(max-width:560px){
+      .track{grid-template-columns:1fr 52px}
+      .track-name{grid-column:1/-1}
+      .drive-input-group{flex-direction:column}
     }
   </style>
 </head>
 <body>
 
-  <h1>Web Stem Player</h1>
+  <header>
+    <div class="logo"><span class="material-symbols-rounded">graphic_eq</span></div>
+    <div>
+      <h1>StemPlayer</h1>
+      <p>ステム音源をパートごとに再生して練習するためのプレイヤー</p>
+    </div>
+  </header>
 
-  <div class="panel controls-panel">
-    <!-- 読み込み元の切り替えボタン -->
-    <div class="source-selector">
-      <button id="modeLocalBtn" class="btn-secondary active">ローカルファイル</button>
-      <button id="modeDriveBtn" class="btn-secondary">Google Drive フォルダ</button>
+  <div class="card">
+    <div class="segmented">
+      <button id="modeLocalBtn" class="active"><span class="material-symbols-rounded">folder_open</span>ローカルファイル</button>
+      <button id="modeDriveBtn"><span class="material-symbols-rounded">add_to_drive</span>Google Drive</button>
     </div>
 
-    <!-- ローカルファイル選択 UI -->
-    <div id="localSection" style="display: flex; gap: 10px; align-items: center;">
-      <input type="file" id="audioFiles" multiple accept="audio/*">
+    <div id="localSection">
+      <div class="dropzone" id="dropzone">
+        <span class="material-symbols-rounded">upload_file</span>
+        <p>音声ファイルをここにドロップ、またはクリックして選択（複数可）</p>
+      </div>
+      <input type="file" id="audioFiles" multiple accept="audio/*" hidden>
     </div>
 
-    <!-- Google Drive フォルダ設定 UI -->
-    <div id="driveSection" class="drive-input-group" style="display: none;">
-      <input type="text" id="driveUrlInput" placeholder="Google Drive フォルダのURLを貼り付け">
-      <button id="fetchDriveBtn">ログインして読み込み</button>
+    <div id="driveSection" class="drive-input-group" style="display:none">
+      <input type="text" id="driveUrlInput" class="textfield" placeholder="Google Drive フォルダのURLを貼り付け">
+      <button id="fetchDriveBtn" class="btn-filled"><span class="material-symbols-rounded">login</span>ログインして読み込み</button>
     </div>
 
-    <div style="margin-top: 10px; display: flex; gap: 10px; width: 100%;">
-      <button id="playBtn" disabled>再生</button>
-      <button id="stopBtn" disabled>停止</button>
-    </div>
-    
     <div id="statusMessage"></div>
   </div>
 
-  <!-- 全体共通シークバー -->
-  <div class="panel seekbar-panel">
-    <div class="time-display">
-      <span id="currentTimeDisplay">00:00</span>
-      <span id="durationDisplay">00:00</span>
+  <div class="card">
+    <div class="transport">
+      <button id="playBtn" class="fab" disabled aria-label="再生"><span class="material-symbols-rounded" id="playIcon">play_arrow</span></button>
+      <div class="seek-wrap">
+        <div class="time-display">
+          <span id="currentTimeDisplay">00:00</span>
+          <span id="durationDisplay">00:00</span>
+        </div>
+        <input type="range" id="globalSeekbar" min="0" max="100" value="0" step="0.1" disabled>
+      </div>
+      <button id="stopBtn" class="btn-tonal" disabled><span class="material-symbols-rounded">stop</span>停止</button>
     </div>
-    <input type="range" id="globalSeekbar" class="global-seekbar" min="0" max="100" value="0" step="0.1" disabled>
   </div>
 
-  <div id="tracksContainer"></div>
+  <div id="tracksContainer">
+    <div class="empty" id="emptyMessage">ファイルを読み込むと、ここにトラックが表示されます</div>
+  </div>
 
   <script>
     // --- Google Cloud Console の認証情報 ---
@@ -182,7 +220,9 @@
     const statusMessage = document.getElementById('statusMessage');
 
     const fileInput = document.getElementById('audioFiles');
+    const dropzone = document.getElementById('dropzone');
     const playBtn = document.getElementById('playBtn');
+    const playIcon = document.getElementById('playIcon');
     const stopBtn = document.getElementById('stopBtn');
     const container = document.getElementById('tracksContainer');
     const globalSeekbar = document.getElementById('globalSeekbar');
@@ -193,7 +233,7 @@
     modeLocalBtn.addEventListener('click', () => {
       modeLocalBtn.classList.add('active');
       modeDriveBtn.classList.remove('active');
-      localSection.style.display = 'flex';
+      localSection.style.display = 'block';
       driveSection.style.display = 'none';
     });
 
@@ -203,6 +243,17 @@
       localSection.style.display = 'none';
       driveSection.style.display = 'flex';
       initGoogleDriveAuth();
+    });
+
+    // ドロップゾーン
+    dropzone.addEventListener('click', () => fileInput.click());
+    dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('dragover'); });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+    dropzone.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('dragover');
+      const files = Array.from(e.dataTransfer.files).filter(f => f.type.startsWith('audio/'));
+      if (files.length) await loadLocalFiles(files);
     });
 
     // Google API の初期化
@@ -224,51 +275,40 @@
       }
     }
 
-    // Google Drive URLから Folder ID を抽出
     function extractFolderId(url) {
       const match = url.match(/folders\/([a-zA-Z0-9_-]+)/);
       return match ? match[1] : null;
     }
 
-    // Google Driveからの取得実行ボタン
     fetchDriveBtn.addEventListener('click', () => {
       const folderId = extractFolderId(driveUrlInput.value);
       if (!folderId) {
         alert('有効な Google Drive フォルダURLを入力してください。');
         return;
       }
-
       if (!accessToken) {
-        // OAuth ログインポップアップを表示
         tokenClient.requestAccessToken({ prompt: 'consent' });
       } else {
         loadFilesFromDrive();
       }
     });
 
-    // Drive内の音声ファイルを一覧取得して読み込む
     async function loadFilesFromDrive() {
       const folderId = extractFolderId(driveUrlInput.value);
       if (!folderId) return;
-
       try {
         statusMessage.textContent = 'ファイル一覧を取得中...';
-        // フォルダ内の音声ファイルをAPIで検索
         const query = `'${folderId}' in parents and mimeType contains 'audio/' and trashed = false`;
         const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(query)}&key=${API_KEY}`, {
           headers: { 'Authorization': `Bearer ${accessToken}` }
         });
         const data = await res.json();
-
         if (!data.files || data.files.length === 0) {
           statusMessage.textContent = 'フォルダ内に音声ファイルが見つかりませんでした。';
           return;
         }
-
         resetPlayer();
         statusMessage.textContent = `${data.files.length} 件のファイルを処理中...`;
-
-        // 各音声データのフェッチとデコード
         for (const file of data.files) {
           statusMessage.textContent = `ダウンロード中: ${file.name}`;
           const fileRes = await fetch(`https://www.googleapis.com/drive/v3/files/${file.id}?alt=media&key=${API_KEY}`, {
@@ -277,7 +317,6 @@
           const arrayBuffer = await fileRes.arrayBuffer();
           await addAudioTrack(file.name, arrayBuffer);
         }
-
         setupUI();
         statusMessage.textContent = '読み込み完了！';
       } catch (err) {
@@ -286,54 +325,43 @@
       }
     }
 
-    // ローカルファイル選択処理
-    fileInput.addEventListener('change', async (e) => {
+    async function loadLocalFiles(files) {
       resetPlayer();
-      const files = Array.from(e.target.files);
       if (files.length === 0) return;
-
       statusMessage.textContent = 'ファイルを処理中...';
       for (const file of files) {
         const arrayBuffer = await file.arrayBuffer();
         await addAudioTrack(file.name, arrayBuffer);
       }
-
       setupUI();
       statusMessage.textContent = '読み込み完了！';
-    });
+    }
 
-    // オーディオトラックの追加処理共通化
+    fileInput.addEventListener('change', (e) => loadLocalFiles(Array.from(e.target.files)));
+
     async function addAudioTrack(fileName, arrayBuffer) {
       if (!audioCtx) {
         audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       }
-
       const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
-      if (audioBuffer.duration > maxDuration) {
-        maxDuration = audioBuffer.duration;
-      }
-
+      if (audioBuffer.duration > maxDuration) maxDuration = audioBuffer.duration;
       const gainNode = audioCtx.createGain();
       gainNode.connect(audioCtx.destination);
-
       const index = tracks.length;
-      tracks.push({
-        name: fileName,
-        buffer: audioBuffer,
-        gainNode: gainNode,
-        sourceNode: null
-      });
+      tracks.push({ name: fileName, buffer: audioBuffer, gainNode, sourceNode: null });
 
       const trackEl = document.createElement('div');
       trackEl.className = 'track';
       trackEl.innerHTML = `
-        <span class="track-name" title="${fileName}">${fileName}</span>
+        <div class="track-name" title="${fileName}">
+          <span class="material-symbols-rounded">music_note</span><span>${fileName}</span>
+        </div>
         <input type="range" min="0" max="1" step="0.01" value="1" data-index="${index}">
+        <div class="vol-value">100%</div>
       `;
       container.appendChild(trackEl);
     }
 
-    // プレイヤーリセット
     function resetPlayer() {
       stopPlayback();
       container.innerHTML = '';
@@ -342,22 +370,22 @@
       startOffset = 0;
     }
 
-    // トラック追加後のUI共通設定
     function setupUI() {
       globalSeekbar.max = maxDuration;
       globalSeekbar.value = 0;
       globalSeekbar.disabled = false;
       durationDisplay.textContent = formatTime(maxDuration);
       currentTimeDisplay.textContent = formatTime(0);
-
-      container.querySelectorAll('input[type="range"]').forEach(slider => {
+      container.querySelectorAll('.track').forEach(trackEl => {
+        const slider = trackEl.querySelector('input[type="range"]');
+        const label = trackEl.querySelector('.vol-value');
         slider.addEventListener('input', (evt) => {
           const idx = evt.target.dataset.index;
           const val = parseFloat(evt.target.value);
           tracks[idx].gainNode.gain.setTargetAtTime(val, audioCtx.currentTime, 0.01);
+          label.textContent = Math.round(val * 100) + '%';
         });
       });
-
       playBtn.disabled = false;
       stopBtn.disabled = false;
     }
@@ -372,10 +400,7 @@
     function updateSeekbar() {
       if (!isPlaying) return;
       const elapsed = audioCtx.currentTime - startTime + startOffset;
-      if (elapsed >= maxDuration) {
-        stopPlayback();
-        return;
-      }
+      if (elapsed >= maxDuration) { stopPlayback(); return; }
       globalSeekbar.value = elapsed;
       currentTimeDisplay.textContent = formatTime(elapsed);
       animationFrameId = requestAnimationFrame(updateSeekbar);
@@ -383,16 +408,13 @@
 
     function startPlaybackAt(offset) {
       if (audioCtx.state === 'suspended') audioCtx.resume();
-
       tracks.forEach(track => {
         if (track.sourceNode) {
           try { track.sourceNode.stop(); } catch(e){}
           track.sourceNode.disconnect();
         }
       });
-
       const playStartTime = audioCtx.currentTime + 0.05;
-
       tracks.forEach(track => {
         if (offset < track.buffer.duration) {
           track.sourceNode = audioCtx.createBufferSource();
@@ -401,12 +423,10 @@
           track.sourceNode.start(playStartTime, offset);
         }
       });
-
       startOffset = offset;
       startTime = playStartTime;
       isPlaying = true;
-      playBtn.textContent = "一時停止";
-
+      playIcon.textContent = "pause";
       cancelAnimationFrame(animationFrameId);
       updateSeekbar();
     }
@@ -419,9 +439,8 @@
           track.sourceNode = null;
         }
       });
-
       isPlaying = false;
-      playBtn.textContent = "再生";
+      playIcon.textContent = "play_arrow";
       cancelAnimationFrame(animationFrameId);
     }
 
@@ -445,11 +464,8 @@
     globalSeekbar.addEventListener('input', (e) => {
       const seekTo = parseFloat(e.target.value);
       currentTimeDisplay.textContent = formatTime(seekTo);
-      if (isPlaying) {
-        startPlaybackAt(seekTo);
-      } else {
-        startOffset = seekTo;
-      }
+      if (isPlaying) startPlaybackAt(seekTo);
+      else startOffset = seekTo;
     });
   </script>
 </body>
